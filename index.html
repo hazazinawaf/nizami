@@ -127,6 +127,7 @@ input.f,textarea.f,select.f{width:100%;border:none;outline:none;border-radius:16
   box-shadow:inset 0 1px 2px rgba(0,0,0,.08)}
 textarea.f{resize:vertical;min-height:70px;line-height:1.5}
 input.f:focus,textarea.f:focus,select.f:focus{box-shadow:0 0 0 2px var(--accent)}
+.secret{-webkit-text-security:disc;text-security:disc}
 .lbl{font-size:.85rem;color:var(--muted);margin:12px 2px 6px;display:block}
 
 /* قوائم */
@@ -377,7 +378,7 @@ function applyEvent(name,content){
 /* ================= المزامنة مع GitHub ================= */
 const GH={
   cfg(){try{return JSON.parse(localStorage.getItem(SYNC)||'null')}catch(e){return null}},
-  async req(path,opt={}){const c=this.cfg();return fetch(`https://api.github.com/repos/${c.owner}/${c.repo}/${path}`,{...opt,cache:'no-store',
+  async req(path,opt={}){const c=this.cfg();return fetch(`https://api.github.com/repos/${c.owner}/${c.repo}`+(path?'/'+path:''),{...opt,cache:'no-store',
     headers:{'Authorization':'Bearer '+c.token,'Accept':'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28',...(opt.body?{'Content-Type':'application/json'}:{})}})}
 };
 const b64enc=s=>{const b=new TextEncoder().encode(s);let bin='';for(let i=0;i<b.length;i+=0x8000)bin+=String.fromCharCode.apply(null,b.subarray(i,i+0x8000));return btoa(bin)};
@@ -561,7 +562,7 @@ function viewSettings(){
    <div class="muted" style="font-size:.88rem;line-height:1.6">البيانات تنحفظ في ريبو <b>خاص</b> عندك، والشورت كت يرسل له. كذا الجوال والماك يشوفون نفس البيانات.</div>
    <label class="lbl">اسم حسابك في GitHub</label><input class="f" id="ghOwner" dir="ltr" autocapitalize="off" autocorrect="off" value="${esc(c.owner||'')}" placeholder="username">
    <label class="lbl">اسم ريبو البيانات (خاص)</label><input class="f" id="ghRepo" dir="ltr" autocapitalize="off" autocorrect="off" value="${esc(c.repo||'nizami-data')}">
-   <label class="lbl">التوكن (Fine-grained)</label><input class="f" id="ghToken" dir="ltr" type="password" autocapitalize="off" autocorrect="off" value="${esc(c.token||'')}" placeholder="github_pat_...">
+   <label class="lbl">التوكن (Fine-grained)</label><input class="f secret" id="ghToken" name="nz-key" dir="ltr" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" data-1p-ignore data-lpignore="true" value="${esc(c.token||'')}" placeholder="github_pat_...">
    <div class="row" style="margin-top:12px"><button class="btn primary" data-act="ghSave">حفظ واختبار</button>${c.owner?`<button class="btn" data-act="sync" data-manual="1">مزامنة الحين</button><button class="btn ghost danger" data-act="ghOff">فصل</button>`:''}</div>
    ${syncState.msg?`<div class="faint" style="font-size:.8rem;margin-top:8px">${esc(syncState.msg)}</div>`:''}</section>`+
   `<section class="card glass fade"><h3>قيم الشورت كت <small>انسخها</small></h3>
@@ -668,9 +669,10 @@ const ACT={
     <div><label class="lbl">الوزن (كجم)</label><input class="f num" id="hWeight" inputmode="decimal" value="${h.weight||''}"></div><div><label class="lbl">نبض الراحة</label><input class="f num" id="hRhr" inputmode="numeric" value="${h.rhr||''}"></div></div>
     <button class="btn primary block" style="margin-top:14px" data-act="saveHealth">حفظ</button>`)},
   saveHealth(){const d=$('#hDate').value||todayKey();const h=S.health[d]||{};[['steps','#hSteps'],['sleep','#hSleep'],['weight','#hWeight'],['rhr','#hRhr']].forEach(([k,s])=>{const v=parseNum($(s).value);if(v!=null)h[k]=v});S.health[d]=touch(h);commit();closeSheet();toast('انحفظ ✓')},
-  async ghSave(){const owner=$('#ghOwner').value.trim(),repo=$('#ghRepo').value.trim(),token=$('#ghToken').value.trim();if(!owner||!repo||!token)return toast('عبّ الثلاث خانات');
+  async ghSave(){const owner=$('#ghOwner').value.trim().replace(/^@/,''),repo=$('#ghRepo').value.trim(),token=$('#ghToken').value.replace(/\s+/g,'');if(!owner||!repo||!token)return toast('عبّ الثلاث خانات');
+    if(!/^(github_pat_|ghp_)/.test(token))return toast('هذا مو توكن — لازم يبدأ بـ github_pat_');
     localStorage.setItem(SYNC,JSON.stringify({owner,repo,token}));toast('أختبر…');
-    try{const r=await GH.req('');if(r.status===404)throw new Error('ما لقيت الريبو، أو التوكن ما له صلاحية عليه');if(!r.ok)throw new Error('رد GitHub: '+r.status);const j=await r.json();
+    try{const r=await GH.req('');if(r.status===401)throw new Error('التوكن غلط أو ناقص (401)');if(r.status===404)throw new Error('ما لقيت الريبو، أو التوكن ما له صلاحية عليه (404)');if(!r.ok)throw new Error('رد GitHub: '+r.status);const j=await r.json();
       if(!j.private)toast('⚠️ الريبو عام! خلّه Private');else toast('الربط شغال ✓');await sync();render()}catch(e){toast(e.message);setSync('err',e.message);render()}},
   ghOff(){if(!confirmInline('ghOff'))return;localStorage.removeItem(SYNC);syncState={s:'off',msg:''};render();toast('انفصل الربط، بياناتك باقية بالجهاز')},
   copy(el){navigator.clipboard?.writeText(el.dataset.text).then(()=>toast('انسخ ✓'),()=>toast('ما قدرت أنسخ'))},
